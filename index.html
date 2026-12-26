@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Skill & Class Planner</title>
+<meta name="claude:search" content="A colourful planner with hourly week, month and year calendars for classes and skill learning, checklists, progress charts and a study mentor chat.">
+<link rel="manifest" href="manifest.json">
+<style>
+:root{color-scheme:light;--bg:#f6f4ff;--card:#fff;--ink:#221d3a;--line:#ddd8f0;--ac:#6d4aff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#14121f;--card:#1f1c30;--ink:#eeebff;--line:#37324f;--ac:#a58dff}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#14121f;--card:#1f1c30;--ink:#eeebff;--line:#37324f;--ac:#a58dff}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:linear-gradient(160deg,#6d4aff33,#ff5fa222 45%,#ffb83d33),var(--bg);color:var(--ink);font:14px system-ui,sans-serif;padding:env(safe-area-inset-top) 8px env(safe-area-inset-bottom)}
+button,input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+button{cursor:pointer}.on,.pri{background:var(--ac);color:var(--bg)}
+.bar{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;align-items:center}
+.card{background:var(--card);border-radius:12px;padding:10px;margin:8px 0}
+.scroll{overflow-x:auto;background:var(--card);border-radius:12px}
+.row{display:flex;width:1540px;border-bottom:1px solid var(--line)}
+.lab{width:100px;flex:none;position:sticky;left:0;background:var(--card);z-index:2;padding:6px;font-weight:600}
+.track{position:relative;width:1440px;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 60px)}
+.head span{display:inline-block;width:60px;font-size:11px;padding:4px 2px}
+.ev{position:absolute;height:30px;overflow:hidden;border-radius:6px;font-size:11px;line-height:14px;padding:1px 4px;color:#1b1630;white-space:nowrap;cursor:pointer}
+.class{background:#8fd0ff}.skill{background:#ffc857}.other{background:#ff9ec4}.prayer{background:#8ee6b0}.sleep{background:#c4bdf0}
+.done{outline:2px solid #12a150}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.day{background:var(--card);border-radius:8px;min-height:64px;padding:4px;cursor:pointer;font-size:11px;overflow:hidden}
+.year{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.mini .day{min-height:0;text-align:center;padding:3px 0}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:min(340px,94vw)}
+dialog input,dialog select{width:100%;margin:4px 0}dialog [type=checkbox]{width:auto}
+textarea{width:100%}.msg{white-space:pre-wrap;margin:6px 0}
+.hbar{height:14px;border-radius:7px;background:var(--ac)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;max-width:640px;margin:auto}
+.tile{border:0;border-radius:22px;padding:18px 8px;color:#1b1630;font-weight:700;font-size:16px;box-shadow:0 6px 16px #0002}
+.tile i{display:block;font-size:48px;font-style:normal;margin-bottom:6px}
+.hero{background:linear-gradient(120deg,#6d4aff,#e0488b,#ff9a3d);color:#fff;border-radius:22px;padding:18px;margin:8px auto 14px;max-width:640px}
+.top{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:18px;font-weight:700}
+.card{border-left:6px solid var(--ac);box-shadow:0 3px 10px #0001}button{min-height:38px;border-radius:12px}
+.item{display:flex;justify-content:space-between;gap:8px;border-radius:14px;padding:12px;margin:8px 0;color:#1b1630;cursor:pointer}
+</style></head><body>
+<div class="bar" id="tabs"></div><div id="view"></div><dialog id="dlg"></dialog>
+<script>
+const $=s=>document.querySelector(s),DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],PN=['Fajr','Dhuhr','Asr','Maghrib','Isha'];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const add=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const hm=m=>String(m/60|0).padStart(2,'0')+':'+String(Math.round(m%60)).padStart(2,'0');
+const mins=t=>+t.slice(0,2)*60+ +t.slice(3);
+const h12=m=>{m=Math.round(m)%1440;return((m/60|0)%12||12)+':'+String(m%60).padStart(2,'0')+(m<720?' AM':' PM')};
+const tsel=(a,v,auto)=>`<select ${a}>${auto?'<option value="">Auto</option>':''}${[...new Set([...Array(288)].map((_,i)=>i*5).concat(v?[mins(v)]:[]))].sort((x,y)=>x-y).map(m=>`<option value="${hm(m)}" ${v===hm(m)?'selected':''}>${h12(m)}</option>`).join('')}</select>`;
+const uid=()=>Math.random().toString(36).slice(2,9);
+function seed(){const ev=[];const c=(day,s,e,title,opt)=>ev.push({id:uid(),type:'class',day,s:mins(s),e:mins(e),title,opt});
+c(0,'10:30','12:10','ME 4019 Aerodynamics (8A06)','4019');c(0,'10:30','12:10','ME 4021 Engg Math (9B08)','4021');c(0,'13:00','13:50','ME 4201 Power Plant (8A06)');c(0,'14:40','15:30','ME 4203 Automobile (8B02)');
+c(1,'08:50','09:40','ME 4201 Power Plant (8A04)');c(1,'09:40','10:30','IPE 3105 Machining (8B02)');
+c(2,'13:00','13:50','ME 4019 Aerodynamics (8B02)','4019');c(2,'13:00','13:50','ME 4021 Engg Math (9C06)','4021');c(2,'13:50','15:30','ME 4203 Automobile (8A06)');
+c(3,'08:50','09:40','ME 4205 Mechatronics (8A06)');c(3,'09:40','10:30','IPE 3105 Machining (9C06)');c(3,'10:30','11:20','ME 4201 Power Plant (8A04)');
+c(4,'08:00','10:30','ME 4202 Thermo Sessional (9A07)');c(4,'10:30','11:20','IPE 3105 Machining (9C06)');c(4,'11:20','13:00','ME 4205 Mechatronics (8A06)');
+return{ev,att:{},done:{},skills:[],opt:'',hanafi:1,fixed:['','','','',''],sleep:['01:00','07:00'],periods:`2026-12-13,2027-01-28,class,Classes
+2027-01-29,2027-02-06,break,Mid break
+2027-02-07,2027-04-01,class,Classes
+2027-04-02,2027-04-17,pl,Preparatory leave
+2027-04-18,2027-05-11,exam,Final exams
+2027-05-25,2027-06-02,exam,Clearance exams`}}
+let S=seed();try{S=Object.assign(S,JSON.parse(localStorage.planner||'{}'))}catch(e){}
+const save=()=>{try{localStorage.planner=JSON.stringify(S)}catch(e){}};
+function period(k){for(const l of S.periods.split('\n')){const[a,b,t,n]=l.split(',');if(k>=a&&k<=b)return{t,n}}return{t:'',n:''}}
+// Prayer times for Dhaka, Karachi method (18°/18°)
+function prayers(d){const r=Math.PI/180,n=(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(2000,0,1,6))/864e5;
+const g=(357.529+.98560028*n)*r,q=280.459+.98564736*n,L=(q+1.915*Math.sin(g)+.02*Math.sin(2*g))*r,o=(23.439-3.6e-7*n)*r;
+const dec=Math.asin(Math.sin(o)*Math.sin(L)),ra=Math.atan2(Math.cos(o)*Math.sin(L),Math.cos(L))/r;
+let eq=((q-ra)%360+540)%360-180;const noon=720-4*(90.41-90)-4*eq,la=23.81*r;
+const ha=a=>Math.acos((Math.sin(a*r)-Math.sin(la)*Math.sin(dec))/(Math.cos(la)*Math.cos(dec)))/r*4;
+const asr=Math.atan(1/((S.hanafi?2:1)+Math.tan(Math.abs(la-dec))))/r;
+return[noon-ha(-18),noon+1,noon+ha(asr),noon+ha(-.833),noon+ha(-18)].map((m,i)=>S.fixed[i]?mins(S.fixed[i]):Math.round(m))}
+function items(d){const k=key(d),p=period(k).t;
+const list=S.ev.filter(e=>e.date?e.date===k:(e.day===d.getDay()&&(e.type!=='class'||p==='class')&&(!e.opt||!S.opt||e.opt===S.opt))).filter(e=>!(e.type==='skill'&&p==='exam'));
+prayers(d).forEach((m,i)=>list.push({type:'prayer',title:PN[i]+' '+h12(m),s:m,e:m+20,p:i}));
+list.push({type:'sleep',title:'Sleep',s:mins(S.sleep[0]),e:mins(S.sleep[1])});return list.sort((a,b)=>a.s-b.s)}
+const free=(d,s,e)=>!items(d).some(x=>s<x.e&&e>x.s);
+function reschedule(){const t=new Date(),today=key(t);let moved=0;
+for(const x of S.ev){if(x.type!=='skill'||!x.date||x.date>=today||x.date<key(add(t,-7))||S.done[x.id+'@'+x.date])continue;
+const len=x.e-x.s;search:for(let i=1;i<15;i++){const d=add(t,i);if(period(key(d)).t==='exam')continue;
+for(const s of[x.s,1020,1080,1140,1200,1260,1320,960,900,480])if(s+len<=1440&&free(d,s,s+len)){x.date=key(d);x.s=s;x.e=s+len;moved++;break search}}}
+if(moved)save();return moved}
+let tab='Home',cur=new Date(),span=7,chat=[],busy=0,sample=null;
+const moved=reschedule();
+function nav(step,label){return`<div class="bar"><button data-go="${-step}">‹</button><button data-go="0">Today</button><button data-go="${step}">›</button><b>${label}</b></div>`}
+function week(){const st=add(cur,-cur.getDay());let h=nav(1,'Week of '+st.toDateString())+(moved?`<div class="card">${moved} missed session(s) moved to free slots.</div>`:'')+'<div class="bar"><button class="pri" data-new>+ Add</button></div><div class="scroll"><div class="row head"><div class="lab">Day</div><div>'+[...Array(24)].map((_,i)=>`<span>${h12(i*60).replace(':00','')}</span>`).join('')+'</div></div>';
+for(let i=0;i<7;i++){const d=add(st,i),k=key(d),lanes=[];const bl=items(d).map(x=>{let l=0;while(lanes[l]>x.s)l++;lanes[l]=Math.max(x.e,x.s+(x.type==='prayer'?50:0));
+return`<div class="ev ${x.type} ${S.done[x.id+'@'+k]?'done':''}" style="left:${x.s}px;width:${Math.max(x.e-x.s,x.type==='prayer'?50:30)}px;top:${l*32+2}px" title="${esc(x.title)} ${h12(x.s)} - ${h12(x.e)}" data-ev="${x.id||''}" data-date="${k}" data-p="${x.p??''}">${esc(x.title)}<br>${x.type==='prayer'?'':h12(x.s)+' - '+h12(x.e)}</div>`}).join('');
+h+=`<div class="row"><div class="lab" ${k===key(new Date())?'style="color:var(--ac)"':''}>${DN[i]} ${d.getDate()} ${d.toLocaleString('en',{month:'short'})}<br><small>${esc(period(k).n)}</small></div><div class="track" data-add="${k}" style="height:${Math.max(2,lanes.length)*32+4}px">${bl}</div></div>`}return h+'</div>'}
+function cells(y,m,mini){let h=DN.map(n=>`<small>${n[0]}</small>`).join('')+'<span></span>'.repeat(new Date(y,m,1).getDay());
+for(let d=new Date(y,m,1);d.getMonth()===m;d=add(d,1)){const k=key(d),p=period(k);
+const bg={exam:'#ff7b7b55',pl:'#ffc85755',break:'#8ee6b055'}[p.t]||'';
+h+=`<div class="day" data-day="${k}" style="background-color:${bg};${k===key(new Date())?'border:2px solid var(--ac)':''}">${d.getDate()}${mini?'':items(d).filter(x=>x.type==='class'||x.type==='skill').map(x=>`<div class="${x.type}" style="color:#1b1630;border-radius:4px;margin-top:2px;white-space:nowrap">${esc(x.title)}</div>`).join('')}</div>`}return h}
+let month=()=>nav(2,cur.toLocaleString('en',{month:'long',year:'numeric'}))+`<div class="grid">${cells(cur.getFullYear(),cur.getMonth())}</div>`;
+let year=()=>nav(3,cur.getFullYear())+'<div class="year">'+[...Array(12)].map((_,m)=>`<div class="card mini"><b>${new Date(2027,m).toLocaleString('en',{month:'long'})}</b><div class="grid">${cells(cur.getFullYear(),m,1)}</div></div>`).join('')+'</div>';
+function skills(){return`<div class="bar"><input id="sk" placeholder="New skill"><button class="pri" data-act="skill">Add skill</button></div>`+S.skills.map((s,i)=>`<div class="card"><b>${esc(s.name)}</b> ${s.topics.filter(t=>t.d).length}/${s.topics.length} <button data-delskill="${i}">Delete</button>${s.topics.map((t,j)=>`<label class="msg" style="display:block"><input type="checkbox" data-topic="${i},${j}" ${t.d?'checked':''}> ${esc(t.n)}</label>`).join('')}<div class="bar"><input id="tp${i}" placeholder="New topic"><button data-addtopic="${i}">Add</button></div></div>`).join('')}
+function reports(){const t=new Date(),st=span===1?t:span===7?add(t,-t.getDay()):new Date(t.getFullYear(),t.getMonth(),1),len=span>7?new Date(t.getFullYear(),t.getMonth()+1,0).getDate():span;
+const tot={skill:[0,0],class:[0,0]},by={},days=[];
+for(let i=0;i<len;i++){const d=add(st,i),k=key(d);let h=0;for(const x of items(d))if(x.type==='skill'){const n=(x.e-x.s)/60,dn=S.done[x.id+'@'+k]?n:0;tot[x.type][0]+=dn;tot[x.type][1]+=n;h+=dn;if(x.type==='skill')by[x.title]=(by[x.title]||0)+dn}days.push([d.getDate(),h])}
+const bars=a=>{const max=Math.max(1,...a.map(x=>x[1]));return a.map(([n,v])=>`<div class="bar" style="margin:3px 0"><span style="width:90px">${esc(n)}</span><div style="flex:1"><div class="hbar" style="width:${v/max*100}%"></div></div><span>${v.toFixed(1)} h</span></div>`).join('')||'Nothing yet.'};
+return`<div class="bar">${[[1,'Daily'],[7,'Weekly'],[30,'Monthly']].map(([v,n])=>`<button class="${span===v?'on':''}" data-span="${v}">${n}</button>`).join('')}</div>`+Object.entries(tot).filter(([n])=>n==='skill').map(([n,[a,b]])=>`<div class="card"><b>Skills</b>: ${a.toFixed(1)} of ${b.toFixed(1)} h done (${b?Math.round(a/b*100):0}%)</div>`).join('')+`<div class="card"><b>Done hours per day</b>${bars(days)}</div><div class="card"><b>By skill</b>${bars(Object.entries(by))}</div>`}
+const mentor=()=>sample?`<div class="card">${chat.map(m=>`<div class="msg"><b>${m.role==='user'?'You':'Mentor'}:</b> ${esc(m.content)}</div>`).join('')||'Ask me to plan study time, break a skill into topics, or review your progress.'}${busy?'<div>Thinking…</div>':''}</div><textarea id="q" rows="2"></textarea><button class="pri" data-act="ask">Send</button>`:'<div class="card">The mentor chat works only in the published Claude version of this app. Everything else works here.</div>';
+const settings=()=>`<div class="card">Optional course <select data-set="opt">${[['','Show both'],['4019','ME 4019'],['4021','ME 4021']].map(([v,n])=>`<option value="${v}" ${S.opt===v?'selected':''}>${n}</option>`).join('')}</select><br>Asr method <select data-set="hanafi"><option value="1">Hanafi</option><option value="0" ${+S.hanafi?'':'selected'}>Standard</option></select></div>
+<div class="card">Prayer times are calculated daily. Set a time to override one; choose Auto to go back.${PN.map((n,i)=>`<div>${n} ${tsel('data-fix="'+i+'"',S.fixed[i],1)}</div>`).join('')}Sleep ${tsel('data-sleep="0"',S.sleep[0])} to ${tsel('data-sleep="1"',S.sleep[1])}</div>
+<div class="card">Academic periods (start,end,class|break|pl|exam,name). Add Eid holidays as a break line above the classes line.<textarea rows="7" data-set="periods">${esc(S.periods)}</textarea></div>
+<div class="card">Backup: copy this text to keep it, or paste a backup and press Restore.<textarea id="bk" rows="3">${esc(JSON.stringify(S))}</textarea><button data-act="restore">Restore</button></div>`;
+let rv='Day',ad=key(new Date());
+const code=t=>(t.match(/^[A-Z]{2,4} ?\d{4}/)||[t])[0];
+function day(){const k=key(cur);return nav(4,cur.toDateString())+`<div class="bar"><button class="pri" data-new>+ Add</button> ${esc(period(k).n)}</div>`+items(cur).map(x=>`<div class="item ${x.type}" data-ev="${x.id||''}" data-date="${k}" data-p="${x.p??''}"><b>${S.done[x.id+'@'+k]?'✅ ':''}${esc(x.title)}</b><span>${x.type==='prayer'?'':h12(x.s)+' - '+h12(x.e)}</span></div>`).join('')}
+const routine=()=>`<div class="bar">${['Day','Week','Month','Year'].map(n=>`<button class="${rv===n?'on':''}" data-rv="${n}">${n}</button>`).join('')}</div>`+{Day:day,Week:week,Month:month,Year:year}[rv]();
+function attendance(){const d=new Date(ad+'T00:00'),today=items(d).filter(x=>x.type==='class'),sum={};
+for(const e of S.ev)if(e.type==='class'&&(!e.opt||!S.opt||e.opt===S.opt))sum[code(e.title)]={name:e.title.replace(/ \(.*/,''),P:0,A:0};
+for(const[k,v]of Object.entries(S.att)){const e=S.ev.find(e=>e.id===k.split('@')[0]);if(e&&v&&sum[code(e.title)])sum[code(e.title)][v]++}
+return`<div class="card">Date <input type="date" data-adate value="${ad}">${today.map(x=>{const k=x.id+'@'+ad;return`<div class="bar"><span style="flex:1">${esc(x.title)}<br><small>${h12(x.s)}</small></span>${[['P','Present'],['A','Absent']].map(([v,n])=>`<button class="${S.att[k]===v?'on':''}" data-att="${k}" data-v="${v}">${n}</button>`).join('')}</div>`}).join('')||'<p>No classes on this date.</p>'}</div>`+Object.values(sum).map(c=>{const t=c.P+c.A,p=t?Math.round(c.P/t*100):0;return`<div class="card"><b>${esc(c.name)}</b><br>Present ${c.P} · Absent ${c.A}${t?' · '+p+'%':''}<div class="hbar" style="width:${p}%"></div></div>`}).join('')}
+const tiles=[['Routine','🗓️','#8fd0ff'],['Attendance','🙋','#8ee6b0'],['Skills','🎯','#ffc857'],['Reports','📊','#ff9ec4'],];
+const home=()=>`<div class="hero"><h2 style="margin:0">My Planner</h2>${new Date().toDateString()}<br>${(n=>{const d=new Date(),x=items(d).find(x=>(x.type==='class'||x.type==='skill'||x.type==='study')&&x.e>d.getHours()*60+d.getMinutes());return x?'Next: '+esc(x.title)+' at '+h12(x.s):'No more classes or sessions today'})()}</div><div class="tiles">${tiles.map(([n,i,c])=>`<button class="tile" style="background:${c}" data-tab="${n}"><i>${i}</i>${n==='Mentor'?'AI Mentor':n}</button>`).join('')}</div>`;
+const V={Home:home,Routine:routine,Attendance:attendance,Skills:skills,Reports:reports,Options:settings};
+const fromHash=()=>Object.keys(V).find(n=>'#'+n.toLowerCase()===location.hash)||'Home';
+addEventListener('hashchange',()=>{tab=fromHash();draw()});
+function draw(){const h=tab==='Home'?'':'#'+tab.toLowerCase();if(location.hash!==h&&(h||location.hash))location.hash=h;$('#tabs').innerHTML=tab==='Home'?'':`<div class="top"><button data-tab="Home">‹ Home</button>${tab}</div>`;$('#view').innerHTML=V[tab]();
+const s=$('.scroll');if(s)s.scrollLeft=336}
+function edit(x,date,at=1020){const dl=$('#dlg'),n=x||{type:'skill',title:'',s:at,e:at+60};
+dl.innerHTML=`<b>${x?'Edit':'Add'}</b><input id="t" placeholder="Title or skill name" value="${esc(n.title)}"><select id="ty">${['skill','class','other'].map(v=>`<option ${v===n.type?'selected':''}>${v}</option>`).join('')}</select><input type="date" id="d" value="${n.date||date}">From ${tsel('id="a"',hm(n.s%1440))} To ${tsel('id="b"',hm(n.e%1440))}<label><input type="checkbox" id="w" ${x&&!x.date?'checked':''}> Repeat weekly</label><br>${x&&x.type!=='class'?`<label><input type="checkbox" id="dn" ${S.done[x.id+'@'+date]?'checked':''}> Done on ${date}</label>`:''}<div class="bar"><button class="pri" id="ok">Save</button>${x?'<button id="rm">Delete</button>':''}<button id="no">Cancel</button></div><div id="er"></div>`;
+dl.showModal();$('#no').onclick=()=>dl.close();
+if(x)$('#rm').onclick=()=>{S.ev=S.ev.filter(e=>e!==x);save();dl.close();draw()};
+$('#ok').onclick=()=>{const s=mins($('#a').value||'00:00'),e=mins($('#b').value||'00:00')||1440,title=$('#t').value.trim(),ds=$('#d').value;if(!title||!ds||e<=s){$('#er').textContent='Enter a title, date and an end after the start.';return}
+const o=x||{id:uid()};Object.assign(o,{title,type:$('#ty').value,s,e});if($('#w').checked){o.day=new Date(ds+'T00:00').getDay();delete o.date}else{o.date=ds;delete o.day}
+if(!x)S.ev.push(o);else if($('#dn'))S.done[o.id+'@'+date]=$('#dn').checked;
+if(o.type==='skill'&&!S.skills.some(k=>k.name===title))S.skills.push({name:title,topics:[]});save();dl.close();draw()}}
+const tools=[{name:'get_schedule',description:'Scheduled items for 7 days from date YYYY-MM-DD, plus skills and topics',inputSchema:{type:'object',properties:{date:{type:'string'}}},execute:a=>{const st=a.date?new Date(a.date+'T00:00'):new Date();return{days:[...Array(7)].map((_,i)=>{const d=add(st,i),k=key(d);return{date:k,period:period(k).n,items:items(d).map(x=>`${hm(x.s)}-${hm(x.e)} ${x.title}${S.done[x.id+'@'+k]?' (done)':''}`)}}),skills:S.skills}}},
+{name:'add_session',description:'Add one skill session. Only after the user agrees.',inputSchema:{type:'object',properties:{title:{type:'string'},date:{type:'string'},start:{type:'string'},end:{type:'string'}},required:['title','date','start','end']},execute:a=>{const s=mins(a.start),e=mins(a.end),d=new Date(a.date+'T00:00');if(!(e>s)||isNaN(d))throw Error('Bad time');if(period(a.date).t==='exam')throw Error('Exam period: no skills');if(!free(d,s,e))throw Error('Slot is busy');S.ev.push({id:uid(),type:'skill',title:a.title,date:a.date,s,e});save();return'added'}},
+{name:'add_topics',description:'Add topics to a skill checklist',inputSchema:{type:'object',properties:{skill:{type:'string'},topics:{type:'array',items:{type:'string'}}},required:['skill','topics']},execute:a=>{let k=S.skills.find(k=>k.name===a.skill);if(!k)S.skills.push(k={name:a.skill,topics:[]});k.topics.push(...a.topics.map(n=>({n:String(n),d:false})));save();return'added'}}];
+async function ask(){const q=$('#q').value.trim();if(!q||busy)return;chat.push({role:'user',content:q});busy=1;draw();
+const sys=`You are a study and skill mentor in a planner app. Today is ${key(new Date())}. Check the schedule with tools. Suggest slots first and add only after approval. No skills during exams; keep them light in preparatory leave. Be brief, plain text.`;
+try{const r=await sample([{role:'user',content:sys},{role:'assistant',content:'OK.'},...chat.slice(-10)],{tools,cache:false});chat.push({role:'assistant',content:r.text})}catch(e){chat.push({role:'assistant',content:'Could not answer: '+(e.message||e.code)})}busy=0;draw()}
+document.addEventListener('click',ev=>{const t=ev.target.closest('[data-tab],[data-go],[data-new],[data-ev],[data-add],[data-day],[data-act],[data-span],[data-delskill],[data-addtopic],[data-rv],[data-att]');if(!t)return;const d=t.dataset;
+if(d.tab)tab=d.tab;else if(d.rv)rv=d.rv;else if(d.att){S.att[d.att]=S.att[d.att]===d.v?'':d.v;save()}else if(d.go!==undefined){const g=+d.go,a=Math.abs(g),s=Math.sign(g);cur=!g?new Date():a===4?add(cur,s):a===1?add(cur,7*s):a===2?new Date(cur.getFullYear(),cur.getMonth()+s,1):new Date(cur.getFullYear()+s,0,1)}
+else if(d.new!==undefined)return edit(null,key(cur));
+else if(d.ev!==undefined){if(d.p!==''){tab='Options'}else{const x=S.ev.find(e=>e.id===d.ev);if(x)return edit(x,d.date);tab='Options'}}
+else if(d.add){const s=Math.min(1380,Math.floor((ev.clientX-t.getBoundingClientRect().left)/60)*60);return edit(null,d.add,s)}
+else if(d.day){cur=new Date(d.day+'T00:00');tab='Routine';rv='Week'}else if(d.span)span=+d.span;
+else if(d.delskill){S.skills.splice(+d.delskill,1);save()}
+else if(d.addtopic){const v=$('#tp'+d.addtopic).value.trim();if(v){S.skills[+d.addtopic].topics.push({n:v,d:false});save()}}
+else if(d.act==='skill'){const v=$('#sk').value.trim();if(v){S.skills.push({name:v,topics:[]});save()}}
+else if(d.act==='ask')return ask();
+else if(d.act==='restore'){try{const o=JSON.parse($('#bk').value);if(!Array.isArray(o.ev))throw 0;S=Object.assign(seed(),o);save()}catch(e){$('#bk').value='That is not a valid backup.';return}}
+draw()});
+document.addEventListener('change',e=>{const t=e.target,d=t.dataset;if(d.adate!==undefined&&t.value){ad=t.value;draw();return}if(d.topic){const[i,j]=d.topic.split(',');S.skills[i].topics[j].d=t.checked}else if(d.set)S[d.set]=t.value;else if(d.fix)S.fixed[d.fix]=t.value;else if(d.sleep&&t.value)S.sleep[d.sleep]=t.value;else return;save();draw()});
+S.plan||=[];S.money||=[];S.quiz||={};S.events||={};
+const HOL={'2026-12-16':'Victory Day','2026-12-25':'Christmas','2027-01-24':'Shab-e-Barat','2027-02-21':'Language Day','2027-03-05':'Jumatul Bida','2027-03-07':'Shab-e-Qadr','2027-03-26':'Independence Day','2027-04-14':'Pohela Boishakh','2027-05-01':'May Day','2027-08-05':'July Uprising Day','2027-08-15':'Eid-e-Miladunnabi','2027-08-25':'Janmashtami','2027-10-09':'Durga Puja','2027-10-10':'Bijoya Dashami','2027-11-07':'Revolution and Solidarity Day','2027-12-16':'Victory Day','2027-12-25':'Christmas'};
+for(let i=8;i<=12;i++)HOL['2027-03-'+String(i).padStart(2,'0')]='Eid-ul-Fitr';for(let i=15;i<=20;i++)HOL['2027-05-'+i]='Eid-ul-Azha';
+const CO=()=>S.courses?S.courses.split(',').map(c=>c.trim()).filter(Boolean):['ME 4201','ME 4203','ME 4205','IPE 3105',S.opt==='4021'?'ME 4021':'ME 4019'];
+const PAL=['#8fd0ff','#ffc857','#ff9ec4','#b8e986','#c4a8ff','#ffab85','#7fe3e0','#f5e663'];
+let color=t=>{const c=code(t),i=[...CO(),S.sess||'ME 4202'].indexOf(c);return PAL[i>=0?i:[...c].reduce((a,x)=>a+x.charCodeAt(0),0)%8]};
+const off=d=>{const k=key(d);return d.getDay()>4||period(k).t==='break'||HOL[k]};
+const base=items;items=d=>{const k=key(d),l=base(d).filter(x=>!(x.type==='class'&&off(d)));l.forEach(x=>{if(x.type==='prayer')x.id='P'+x.p});
+S.plan.filter(p=>p.date===k).forEach(p=>{const s=mins(p.time||'18:00');l.push({id:p.id,type:'study',title:p.course+': '+p.name,s,e:p.end&&mins(p.end)>s?mins(p.end):s+50})});return l.sort((a,b)=>a.s-b.s)};
+const isDone=(x,k)=>x.type==='study'?!!S.plan.find(p=>p.id===x.id)?.done:!!S.done[x.id+'@'+k];
+const style=x=>x.type==='prayer'||x.type==='sleep'?'':`background:${color(x.title)}`;
+const box=(x,k)=>x.type==='sleep'?'':`<input type="checkbox" data-done="${x.id}@${k}" ${isDone(x,k)?'checked':''}>`;
+const clampDate=()=>{if(cur<new Date(2026,11,1))cur=new Date(2026,11,1);if(cur>new Date(2027,11,31))cur=new Date(2027,11,31)};
+const label=d=>HOL[key(d)]||S.events[key(d)]||'';
+day=()=>{const k=key(cur);return nav(4,cur.toDateString())+`<div class="bar"><button class="pri" data-new>+ Add</button> <b>${off(cur)?'Off day':esc(period(k).n)}</b> ${esc(label(cur))}</div>`+items(cur).map(x=>`<div class="bar">${box(x,k)}<div class="item ${x.type}" style="flex:1;margin:0;${style(x)}" data-ev="${x.id||''}" data-date="${k}" data-p="${x.p??''}"><b>${esc(x.title)}</b><span>${h12(x.s)}</span></div></div>`).join('')};
+week=()=>{const st=add(cur,-cur.getDay()),all=[...Array(7)].flatMap((_,i)=>items(add(st,i))).filter(x=>x.type!=='sleep'),first=Math.min(280,...all.map(x=>-20+Math.floor((x.s+20)/50)*50)),sl=[...Array(Math.ceil((1440-first)/50))].map((_,i)=>first+i*50);
+const cell=(l,k)=>l.map(x=>`<div style="${style(x)};color:#1b1630;border-radius:6px;padding:2px;margin:1px" class="${x.type}">${esc(x.title)}</div>`).join('');
+return nav(1,'Week of '+st.toDateString())+`<div class="bar"><button class="pri" data-new>+ Add</button></div><div class="scroll"><table style="table-layout:fixed;border-collapse:collapse;font-size:11px;overflow-wrap:anywhere;width:${90+sl.length*84}px" border="1"><tr style="height:34px"><th style="width:90px">Day</th>`+sl.map(s=>`<th>${h12((s+1440)%1440)}</th>`).join('')+'</tr>'+[...Array(7)].map((_,i)=>{const d=add(st,i),k=key(d),l=items(d).filter(x=>x.type!=='sleep');
+return`<tr data-day="${k}"><th>${DN[i]} ${d.getDate()}<br>${off(d)?'Off day':''}<br>${esc(label(d))}</th>`+sl.map(s=>`<td>${cell(l.filter(x=>x.type==='prayer'?x.s>=s&&x.s<s+50:x.s<s+50&&x.e>s))}</td>`).join('')+'</tr>'}).join('')+'</table></div>'};
+cells=(y,m,mini)=>{let h=DN.map(n=>`<small>${n[0]}</small>`).join('')+'<span></span>'.repeat(new Date(y,m,1).getDay());
+for(let d=new Date(y,m,1);d.getMonth()===m;d=add(d,1)){const k=key(d),bg=label(d)?'#ff5f5f99':d.getDay()===5?'#3ecf8e66':d.getDay()===6?'#4aa8ff66':{exam:'#ff7b7b44',pl:'#ffc85766',break:'#c4a8ff66'}[period(k).t]||'';
+h+=`<div class="day" data-day="${k}" title="${esc(label(d))}" style="background:${bg}">${d.getDate()}${mini?'':`<div>${esc(label(d)||(off(d)?'Off day':''))}</div>`+items(d).filter(x=>x.type==='class').map(x=>`<div style="background:${color(x.title)};color:#1b1630;white-space:nowrap">${esc(code(x.title))}</div>`).join('')}</div>`}return h};
+const oldMonth=month;month=()=>oldMonth()+`<div class="card">Add event <input type="date" id="evd" value="${key(cur)}"> <input id="evn" placeholder="Event name"> <button data-x="event">Save</button></div>`;
+year=()=>'<p>Green: Friday · Blue: Saturday · Red: holiday or event</p><div class="year">'+[...Array(13)].map((_,i)=>{const d=new Date(2026,11+i,1);return`<div class="card mini"><b>${d.toLocaleString('en',{month:'long',year:'numeric'})}</b><div class="grid">${cells(d.getFullYear(),d.getMonth(),1)}</div></div>`}).join('')+'</div>';
+// charts
+let gr='day',rp='',pk='class';
+const bucket=k=>{if(gr==='month')return k.slice(0,7);if(gr==='week'){const d=new Date(k+'T00:00');return key(add(d,-d.getDay()))}return k};
+function line(series){const xs=[...new Set(series.flatMap(s=>s.pts.map(p=>p[0])))].sort();if(!xs.length)return'<p>No data yet.</p>';
+const max=Math.max(1,...series.flatMap(s=>s.pts.map(p=>p[1]))),X=i=>30+i*(560/Math.max(1,xs.length-1)),Y=v=>180-v/max*160;
+return`<svg viewBox="0 0 600 200" width="100%" fill="currentColor" font-size="10"><text x="0" y="20">${+max.toFixed(1)}</text><text x="0" y="180">0</text><text x="30" y="196">${xs[0]}</text><text x="590" y="196" text-anchor="end">${xs.at(-1)}</text>`+series.map((s,n)=>{const c=PAL[n%8],p=s.pts.slice().sort().map(([x,v])=>[X(xs.indexOf(x)),Y(v)]);return`<polyline fill="none" stroke="${c}" stroke-width="3" points="${p.join(' ')}"/>`+p.map(q=>`<circle cx="${q[0]}" cy="${q[1]}" r="4" fill="${c}"/>`).join('')}).join('')+'</svg>'+series.map((s,n)=>`<span style="border-bottom:4px solid ${PAL[n%8]};margin-right:10px">${esc(s.n)}</span>`).join('')}
+const group=(rows,avg)=>{const m={};for(const[n,k,v]of rows){const b=((m[n]||={})[bucket(k)]||=[0,0]);b[0]+=v;b[1]++}return Object.entries(m).map(([n,o])=>({n,pts:Object.entries(o).map(([k,[t,c]])=>[k,avg?t/c:t])}))};
+const toggle=()=>`<div class="bar">${['day','week','month'].map(g=>`<button class="${gr===g?'on':''}" data-gr="${g}">${g}</button>`).join('')}</div>`;
+// plans
+const list=(kind,c)=>{const l=S.plan.filter(p=>p.kind===kind&&p.course===c),n=l.filter(p=>p.done).length;return`<div class="card" style="border-color:${color(c)}"><b>${c}</b>${l.map(p=>`<div class="bar"><input type="checkbox" data-done="${p.id}@" ${p.done?'checked':''}><span style="flex:1">${esc(p.name)}${!p.done&&p.date&&p.date<key(new Date())?' ⚠️ remaining':''}</span><input type="date" data-pd="${p.id}" value="${p.date}">${tsel(`data-pt="${p.id}"`,p.time||'18:00')} to ${tsel(`data-pe="${p.id}"`,p.end||hm(mins(p.time||'18:00')+50))}<button data-pdel="${p.id}">✕</button></div>`).join('')}<div class="bar"><input id="n${c.replace(/\W/g,'')}" placeholder="Topic"><input type="date" id="d${c.replace(/\W/g,'')}">Start ${tsel(`id="t${c.replace(/\W/g,'')}"`,'18:00')} End ${tsel(`id="u${c.replace(/\W/g,'')}"`,'19:00')}<button data-padd="${kind}|${c}">Add</button></div>${n} out of ${l.length} completed (${l.length?Math.round(n/l.length*100):0}%)</div>`};
+const prep=()=>CO().map(c=>list('pl',c)).join(''),exam=()=>CO().map(c=>list('exam',c)).join('');
+const marks=c=>{const q=(S.quiz[c]||[]).filter(v=>v!==''&&v!=null).map(Number),a=Object.entries(S.att).filter(([k,v])=>v&&code(S.ev.find(e=>e.id===k.split('@')[0])?.title||'')===c);return{q:q.length?q.reduce((x,y)=>x+y,0)/q.length:0,a:a.length?a.filter(x=>x[1]==='P').length/a.length*10:0}};
+const academics=()=>`<div class="bar">${[['class','Class topics'],['quiz','Quiz marks']].map(([v,n])=>`<button class="${pk===v?'on':''}" data-pk="${v}">${n}</button>`).join('')}</div>`+(pk==='class'?[...CO(),S.sess||'ME 4202'].map(c=>list('class',c)).join(''):CO().map(c=>`<div class="card"><b>${c}</b><div class="bar">${[0,1,2,3].map(i=>`<input type="number" min="0" max="20" style="width:70px" placeholder="Q${i+1}" data-q="${c}|${i}" value="${S.quiz[c]?.[i]??''}">`).join('')}</div>Quiz average ${marks(c).q.toFixed(1)}/20 · Attendance ${marks(c).a.toFixed(1)}/10</div>`).join(''));
+function money(){const rows=S.money.map(m=>['Expense (৳)',m.d,m.a]),sum=p=>S.money.filter(m=>p(m.d)).reduce((a,m)=>a+m.a,0),t=new Date(),wk=key(add(t,-t.getDay()));
+return`<div class="card"><input type="date" id="md" value="${key(t)}"> <input type="number" id="ma" placeholder="Taka"> <input id="mw" placeholder="Spent on"> <button class="pri" data-x="money">Add</button></div><div class="card">Today ৳${sum(d=>d===key(t))} · This week ৳${sum(d=>d>=wk&&d<=key(t))} · This month ৳${sum(d=>d.startsWith(key(t).slice(0,7)))}</div><div class="card">${toggle()}${line(group(rows))}</div>`+S.money.map((m,i)=>[m,i]).sort((a,b)=>b[0].d.localeCompare(a[0].d)).map(([m,i])=>`<div class="bar">${m.d} · ৳${m.a} · ${esc(m.w)} <button data-mdel="${i}">✕</button></div>`).join('')}
+function skillPage(){const l=S.ev.filter(e=>e.type==='skill'&&e.date).sort((a,b)=>a.date.localeCompare(b.date));return`<div class="card"><input id="kn" placeholder="Skill"> <input id="kc" placeholder="Content"> <input type="date" id="kd" value="${key(new Date())}"> ${tsel('id="kt"','18:00')} <input type="number" id="kh" placeholder="Hours" step="0.5" value="1"> <input type="number" id="kr" placeholder="Credits"> <button class="pri" data-x="skill">Add to routine</button></div>`+l.map(e=>`<div class="bar">${box(e,e.date)}${e.date} ${h12(e.s)} · <b>${esc(e.title)}</b> ${esc(e.note||'')} (${e.credit||0} cr)</div>`).join('')+skills()}
+function skillReport(){const h=[],c=[],tot={};for(const[k,v]of Object.entries(S.done)){if(!v)continue;const[id,d]=k.split('@'),e=S.ev.find(e=>e.id===id&&e.type==='skill');if(!e)continue;const n=(e.e-e.s)/60;tot[e.title]=(tot[e.title]||0)+n;h.push([e.title,d,n]);c.push([e.title,d,e.credit||0])}
+return toggle()+`<div class="card">${Object.entries(tot).map(([n,v])=>`${esc(n)}: ${v.toFixed(1)} h`).join('<br>')||'Tick a skill session to see it here.'}</div><div class="card"><b>Average credits</b>${line(group(c,1))}</div><div class="card"><b>Hours</b>${line(group(h))}</div>`}
+function prayerReport(){const rows=[],t=new Date();for(let d=new Date(2026,11,1);d<=t;d=add(d,1))rows.push(['Prayers done',key(d),PN.filter((_,i)=>S.done['P'+i+'@'+key(d)]).length]);return toggle()+['year'].map(()=>`<div class="card">Total: ${rows.reduce((a,r)=>a+r[2],0)} · ${t.getFullYear()} count: ${rows.filter(r=>r[1].startsWith(t.getFullYear())).reduce((a,r)=>a+r[2],0)}${line(group(rows))}</div>`).join('')}
+const prayerPage=()=>{const k=key(new Date());return`<div class="card">${prayers(new Date()).map((m,i)=>`<label class="bar">${box({id:'P'+i,type:'prayer'},k)} ${PN[i]} ${h12(m)}</label>`).join('')}</div>`};
+const backup=()=>CO().map(c=>{const m=marks(c);return`<div class="card"><b>${c}</b><br>Quiz ${m.q.toFixed(1)}/20 + Attendance ${m.a.toFixed(1)}/10 = ${(m.q+m.a).toFixed(1)}/30<div class="hbar" style="width:${(m.q+m.a)/30*100}%;background:${color(c)}"></div></div>`}).join('');
+function progress(){gr='week';const rows=S.plan.filter(p=>p.kind==='class'&&p.done&&p.date&&CO().includes(p.course)).map(p=>[p.course,p.date,1]);return`<div class="card"><b>Classes studied per week (3 per course)</b>${line(group(rows))}</div>`+[...CO(),S.sess||'ME 4202'].map(c=>{const l=S.plan.filter(p=>p.kind==='class'&&p.course===c);return`<div class="card">${c}: ${l.filter(p=>p.done).length} out of ${l.length}</div>`}).join('')}
+const rings=kind=>'<div class="tiles">'+CO().map(c=>{const l=S.plan.filter(p=>p.kind===kind&&p.course===c),p=l.length?Math.round(l.filter(x=>x.done).length/l.length*100):0;return`<div class="card" style="text-align:center"><svg viewBox="0 0 42 42" width="100"><circle cx="21" cy="21" r="16" fill="none" stroke="#e5484d" stroke-width="6"/><circle cx="21" cy="21" r="16" fill="none" stroke="#12a150" stroke-width="6" pathLength="100" stroke-dasharray="${p} 100" transform="rotate(-90 21 21)"/><text x="21" y="24" text-anchor="middle" font-size="8" fill="currentColor">${p}%</text></svg><br>${c}</div>`}).join('')+'</div>';
+const RP={Skills:skillReport,Prayers:prayerReport,'Academic backup':backup,'Course progress':progress,'Preparatory leave':()=>rings('pl'),Exam:()=>rings('exam')};
+const report=()=>`<div class="tiles">${Object.keys(RP).map((n,i)=>`<button class="tile" style="background:${PAL[i]}" data-rp="${n}">${n}</button>`).join('')}</div>`+(RP[rp]?`<h3>${rp}</h3>`+RP[rp]():'');
+Object.assign(V,{Skills:skillPage,Reports:report,Prayers:prayerPage,Academics:academics,Prep:prep,Exam:exam,Finance:money});
+tiles.push(['Prayers','🕌','#8ee6b0'],['Academics','🎓','#b8e986'],['Prep','📚','#f5e663'],['Exam','📝','#ff9e9e'],['Finance','💰','#7fe3e0'],['Options','⚙️','#ffab85']);
+document.addEventListener('click',e=>{const t=e.target.closest('[data-rp],[data-gr],[data-pk],[data-padd],[data-pdel],[data-mdel],[data-x],[data-go]');if(!t)return;const d=t.dataset,v=i=>$('#'+i).value.trim();
+if(d.go!==undefined)clampDate();else if(d.rp)rp=d.rp;else if(d.gr)gr=d.gr;else if(d.pk)pk=d.pk;else if(d.pdel)S.plan=S.plan.filter(p=>p.id!==d.pdel);else if(d.mdel)S.money.splice(+d.mdel,1);
+else if(d.padd){const[kind,c]=d.padd.split('|'),i=c.replace(/\W/g,'');if(!v('n'+i)||mins(v('u'+i))<=mins(v('t'+i))){alertMsg('Add a topic and an end time after the start.');return}S.plan.push({id:uid(),kind,course:c,name:v('n'+i),date:v('d'+i),time:v('t'+i),end:v('u'+i),done:false})}
+else if(d.x==='event'){S.events[v('evd')]=v('evn')}else if(d.x==='money'){if(!(+v('ma')>0)||!v('md'))return;S.money.push({d:v('md'),a:+v('ma'),w:v('mw')})}
+else if(d.x==='skill'){const s=mins(v('kt')),h=+v('kh');if(!v('kn')||!v('kd')||!(h>0))return;S.ev.push({id:uid(),type:'skill',title:v('kn'),note:v('kc'),credit:+v('kr')||0,date:v('kd'),s,e:Math.min(1440,s+h*60)})}
+save();draw()});
+document.addEventListener('change',e=>{const t=e.target,d=t.dataset;if(d.done){const id=d.done.split('@')[0],p=S.plan.find(p=>p.id===id);if(p)p.done=t.checked;else S.done[d.done]=t.checked}else if(d.pd)S.plan.find(p=>p.id===d.pd).date=t.value;else if(d.pt)S.plan.find(p=>p.id===d.pt).time=t.value;else if(d.pe)S.plan.find(p=>p.id===d.pe).end=t.value;else if(d.q){const[c,i]=d.q.split('|');(S.quiz[c]||=[])[i]=t.value===''?'':Math.max(0,Math.min(20,+t.value))}else return;save();draw()});
+// routine: no checkboxes; skill blocks show their content
+const tick=(x,k)=>`<input type="checkbox" data-done="${x.id}@${k}" ${isDone(x,k)?'checked':''}>`;
+const d0=day;day=()=>d0().replace(/<input type="checkbox" data-done="[^>]*>/g,'');
+const i0=items;items=d=>i0(d).map(x=>x.type==='skill'&&x.note?{...x,title:x.title+': '+x.note}:x);
+const c0=color;color=t=>c0(t.startsWith('IPE')||t.startsWith('ME ')?t:t.split(':')[0]);
+// prayers: every date of a month
+let pm=new Date(new Date().getFullYear(),new Date().getMonth(),1);
+V.Prayers=()=>{let h=`<div class="bar"><button data-pm="-1">‹</button><b>${pm.toLocaleString('en',{month:'long',year:'numeric'})}</b><button data-pm="1">›</button></div><div class="scroll"><table style="width:100%;text-align:center;font-size:12px"><tr><th>Date</th>${PN.map(n=>`<th>${n}</th>`).join('')}</tr>`;
+for(let d=new Date(pm);d.getMonth()===pm.getMonth();d=add(d,1)){const k=key(d);h+=`<tr style="${k===key(new Date())?'background:#6d4aff33':''}"><th>${d.getDate()} ${DN[d.getDay()]}</th>${PN.map((_,i)=>`<td style="height:34px">${tick({id:'P'+i},k)}</td>`).join('')}</tr>`}return h+'</table></div>'};
+// skills
+let open='';
+const hrs=e=>(e.e-e.s)/60;
+V.Skills=()=>{for(const e of S.ev)if(e.type==='skill'&&!S.skills.some(k=>k.name===e.title))S.skills.push({name:e.title,topics:[]});
+const t=new Date(),wk=add(t,-t.getDay());
+return`<div class="card"><b>New skill</b><div class="bar"><input id="sn" placeholder="e.g. Python" style="flex:1"><button class="pri" data-kadd>+ Add skill</button></div></div>`+S.skills.map((s,i)=>{const l=S.ev.filter(e=>e.type==='skill'&&e.title===s.name).map(e=>({e,k:e.date||key(add(wk,e.day))})).sort((a,b)=>a.k.localeCompare(b.k)),n=l.filter(x=>S.done[x.e.id+'@'+x.k]).length,on=open===s.name;
+return`<div class="card" style="border-color:${color(s.name)}"><button data-kopen="${i}" style="width:100%;text-align:left;background:${color(s.name)};color:#1b1630"><b>${on?'▾':'▸'} ${esc(s.name)}</b> · ${n}/${l.length} done</button><div class="hbar" style="margin-top:6px;height:8px;width:${l.length?n/l.length*100:0}%;background:${color(s.name)}"></div>${on?l.map(({e,k})=>`<div class="bar">${tick(e,k)}<span style="flex:1"><b>${esc(e.note||'Session')}</b><br><small>${e.date?k:'Every '+DN[e.day]} · ${h12(e.s)} - ${h12(e.e)}</small></span><button data-krm="${e.id}">✕</button></div>`).join('')+s.topics.map(p=>`<div>• ${esc(p.n)} <small>(not scheduled)</small></div>`).join('')+`<div class="bar"><input id="sc" placeholder="Content or topic" style="width:100%"><label>Date <input type="date" id="sd" value="${key(t)}"></label><label>Start ${tsel('id="sa"','18:00')}</label><label>End ${tsel('id="sb"','19:00')}</label><button class="pri" data-ksave="${i}">Add to routine</button></div><div id="se"></div><button data-kdel="${i}">Delete skill</button>`:''}</div>`}).join('')};
+RP.Skills=()=>{const t=new Date(),st=gr==='day'?key(t):gr==='week'?key(add(t,-t.getDay())):key(t).slice(0,8)+'01',en=gr==='week'?key(add(t,6-t.getDay())):gr==='month'?key(t).slice(0,8)+'31':st;
+const goal=30/7*(gr==='day'?1:gr==='week'?7:new Date(t.getFullYear(),t.getMonth()+1,0).getDate()),tot={};for(const s of S.skills)tot[s.name]=0;
+for(const[k,v]of Object.entries(S.done)){if(!v)continue;const[id,d]=k.split('@'),e=S.ev.find(e=>e.id===id&&e.type==='skill');if(e&&d>=st&&d<=en)tot[e.title]=(tot[e.title]||0)+hrs(e)}
+const sum=Object.values(tot).reduce((a,b)=>a+b,0),bar=([n,v],c)=>`<div style="margin:10px 0"><div>${esc(n)} <b style="float:right">${Math.round(v/goal*100)}% · ${v.toFixed(1)} h</b></div><div style="background:var(--line);border-radius:7px"><div class="hbar" style="width:${Math.min(100,v/goal*100)}%;background:${c}"></div></div></div>`;
+return toggle()+`<div class="card">100% = ${goal.toFixed(1)} h for this ${gr} (30 h a week)${bar(['All skills',sum],'var(--ac)')}${Object.entries(tot).map(x=>bar(x,color(x[0]))).join('')}</div>`};
+document.addEventListener('click',ev=>{const t=ev.target.closest('[data-pm],[data-kadd],[data-kopen],[data-ksave],[data-krm],[data-kdel]');if(!t)return;const d=t.dataset;
+if(d.pm){const n=new Date(pm.getFullYear(),pm.getMonth()+ +d.pm,1);if(n>=new Date(2026,11,1)&&n<=new Date(2027,11,1))pm=n}
+else if(d.kadd!==undefined){const n=$('#sn').value.trim().replace(/:/g,' -');if(!n)return;if(!S.skills.some(k=>k.name===n))S.skills.push({name:n,topics:[]});open=n}
+else if(d.kopen){const n=S.skills[d.kopen].name;open=open===n?'':n}
+else if(d.ksave){const c=$('#sc').value.trim(),date=$('#sd').value,s=mins($('#sa').value),e=mins($('#sb').value)||1440;if(!c||!date||e<=s){$('#se').textContent='Add content, a date and an end time after the start.';return}S.ev.push({id:uid(),type:'skill',title:S.skills[d.ksave].name,note:c,date,s,e})}
+else if(d.krm)S.ev=S.ev.filter(e=>e.id!==d.krm);
+else if(d.kdel){if(!t.dataset.sure){t.dataset.sure=1;t.textContent='Tap again to delete skill and its sessions';return}const n=S.skills[d.kdel].name;S.ev=S.ev.filter(e=>!(e.type==='skill'&&e.title===n));S.skills.splice(+d.kdel,1)}
+save();draw()});
+const alertMsg=m=>{const d=$('#dlg');d.innerHTML=esc(m)+'<form method="dialog"><button class="pri">OK</button></form>';d.showModal()};
+let fresh=false;try{fresh=!localStorage.planner}catch(e){}
+const h0=V.Home;V.Home=()=>(fresh?'<div class="card"><b>Welcome!</b> Whose planner is this?<div class="bar"><button class="pri" data-start="keep">Use the included ME 4/2 routine</button><button data-start="empty">Start with an empty planner</button></div></div>':'')+h0();
+const o0=V.Options;V.Options=()=>`<div class="card"><b>My courses</b><br>Theory courses, separated by commas<input data-set="courses" style="width:100%" value="${esc(S.courses||CO().join(', '))}">Sessional course<input data-set="sess" style="width:100%" value="${esc(S.sess||'ME 4202')}"></div>`+o0();
+document.addEventListener('change',e=>{const k=e.target.dataset.set;if(k==='courses'||k==='sess'){S[k]=S[k].replace(/[<>"&|]/g,'');save();draw()}});
+document.addEventListener('click',e=>{const t=e.target.closest('[data-start],[data-ev]');if(!t)return;
+if(t.dataset.start){if(t.dataset.start==='empty')Object.assign(S,{ev:[],skills:[],plan:[],att:{},done:{},quiz:{},money:[],events:{},opt:'',courses:'Course 1, Course 2, Course 3, Course 4, Course 5',sess:'Sessional',periods:'2026-12-01,2027-12-31,class,Classes'});fresh=false}
+else{const p=S.plan.find(p=>p.id===t.dataset.ev);if(!p)return;tab={pl:'Prep',exam:'Exam',class:'Academics'}[p.kind]}
+save();draw()});
+const NM={4201:'Power Plant',4202:'Thermo Sessional',4203:'Automobile',4205:'Mechatronics',3105:'Machining',4019:'Aerodynamics',4021:'Engg Math'};
+const oldDraw=draw;draw=()=>{oldDraw();const w=document.createTreeWalker($('#view'),4);let n;while(n=w.nextNode())n.nodeValue=n.nodeValue.replace(/(?:ME|IPE) (\d{4})(?: [A-Z][^(:·]*)?(?=(\(?))/g,(m,c,p)=>NM[c]?NM[c]+(p?' ':''):m)};
+tab=fromHash();draw();
+if('serviceWorker'in navigator&&!window.claude)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
